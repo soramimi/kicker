@@ -27,7 +27,7 @@ private:
 	WPARAM translateKey(WPARAM ch, bool shift) const;
 
 	void onShellExecute(MSG *msg);
-	virtual bool nativeEventFilter(const QByteArray &eventType, void *message, long *result);
+	virtual bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result);
 	static HMODULE load_(char const *path, KICKER_API_1 *api);
 	bool GetRequest(int vk, Request *req);
 	void Invoke(Request const &req);
@@ -41,6 +41,9 @@ public:
 	void enable(bool f);
 	void enableCaptureScanCode(bool f);
 	static void execute(const QString &cmd);
+
+	// QAbstractNativeEventFilter interface
+public:
 };
 
 #endif // WIN_H
