@@ -40,12 +40,7 @@ void ShellExecuteDialog::accept()
 {
 	QString command = ui->lineEdit->text();
 	hide();
-	wchar_t const *verb = L"open";
-	if (ui->checkBox_run_as_admin->isChecked()) {
-		verb = L"runas";
-	}
-	KickerLibrary::execute(command);
-//	ShellExecute(0, verb, (wchar_t const *)command.utf16(), 0, 0, SW_SHOW);
+	KickerLibrary::execute(command, ui->checkBox_run_as_admin->isChecked());
 }
 
 void ShellExecuteDialog::reject()

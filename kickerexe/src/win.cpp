@@ -179,9 +179,9 @@ typedef BOOL (WINAPI *fn_Wow64DisableWow64FsRedirection_t)(VOID **OldValue);
 typedef BOOLEAN (WINAPI *fn_Wow64EnableWow64FsRedirection_t)(BOOLEAN Wow64FsEnableRedirection);
 typedef BOOL (WINAPI *fn_Wow64RevertWow64FsRedirection_t)(VOID *OlValue);
 
-void KickerLibrary::execute(QString const &cmd)
+void KickerLibrary::execute(QString const &cmd, bool runAsAdmin)
 {
-	ShellExecuteW(0, L"open", (wchar_t const *)cmd.utf16(), 0, 0, SW_SHOWNORMAL);
+	ShellExecuteW(0, runAsAdmin ? L"runas" : L"open", (wchar_t const *)cmd.utf16(), 0, 0, SW_SHOWNORMAL);
 }
 
 void KickerLibrary::Invoke(Request const &req)

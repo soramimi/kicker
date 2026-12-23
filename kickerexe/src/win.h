@@ -40,7 +40,7 @@ public:
 	bool start();
 	void shutdown();
 	void enableCaptureScanCode(bool f);
-	static void execute(const QString &cmd);
+	static void execute(const QString &cmd, bool runAsAdmin = false);
 
 	// QAbstractNativeEventFilter interface
 public:
