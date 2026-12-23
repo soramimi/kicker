@@ -19,13 +19,24 @@ int main()
 	CHECK(loaded.size() == 1 && loaded.at('Z').name == items.at('Z').name);
 	CHECK(loaded.at('Z').command == items.at('Z').command);
 	CHECK(!saveShortcuts(dir.path(), items));
+	Shortcuts invalid = items;
+	invalid.at('Z').command = "  ";
+	CHECK(!saveShortcuts(path, invalid));
+	CHECK(loadShortcuts(path, loaded) && loaded.at('Z').command == items.at('Z').command);
 	QFile original(path);
 	CHECK(original.setPermissions(QFile::ReadOwner));
 	CHECK(!saveShortcuts(path, Shortcuts{}));
 	CHECK(loadShortcuts(path, loaded) && loaded.size() == 1);
 	CHECK(original.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
 	for (const QByteArray &xml : {QByteArray("<wrong/>"), QByteArray("<items/>oops"),
-			QByteArray("<items><item key='A'/><item key='B'>")}) {
+			QByteArray("<items><item key='A'><command>a</command></item><item key='B'>"),
+			QByteArray("<items>bad data</items>"),
+			QByteArray("<items><item key='A'/></items>"),
+			QByteArray("<items><item key='A'><command>  </command></item></items>"),
+			QByteArray("<items><item key='A'>text<command>a</command></item></items>"),
+			QByteArray("<items><item key='A'><command/><command>b</command></item></items>"),
+			QByteArray("<items><item key='A'><command>a</command><command>b</command></item></items>"),
+			QByteArray("<items><item key='A'><name/><name>b</name><command>c</command></item></items>")}) {
 		QFile file(path);
 		CHECK(file.open(QIODevice::WriteOnly));
 		CHECK(file.write(xml) == xml.size());
@@ -42,5 +53,13 @@ int main()
 	}
 	loaded.erase('Z');
 	CHECK(shortcutName(loaded, 'Z').isEmpty() && loaded.empty());
+	CHECK(saveShortcuts(path, loaded));
+	CHECK(loadShortcuts(path, loaded) && loaded.empty());
+
+	QFile legacy(path);
+	const QByteArray xml = "<items> <!-- comment --> <item key='a'><command>abc</command></item></items>";
+	CHECK(legacy.open(QIODevice::WriteOnly) && legacy.write(xml) == xml.size());
+	legacy.close();
+	CHECK(loadShortcuts(path, loaded) && loaded.size() == 1 && loaded.at('A').command == "abc");
 	return EXIT_SUCCESS;
 }
