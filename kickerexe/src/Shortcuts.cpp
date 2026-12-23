@@ -50,7 +50,6 @@ bool saveShortcuts(const QString &path, const Shortcuts &items)
 	writer.writeStartElement("items");
 	for (const auto &entry : items) {
 		const auto &item = entry.second;
-		if (!item.key) continue;
 		writer.writeStartElement("item");
 		writer.writeAttribute("key", QString(QChar(item.key)));
 		writer.writeTextElement("name", item.name);
@@ -60,4 +59,10 @@ bool saveShortcuts(const QString &path, const Shortcuts &items)
 	writer.writeEndElement();
 	writer.writeEndDocument();
 	return !writer.hasError() && file.commit();
+}
+
+QString shortcutName(const Shortcuts &items, int key)
+{
+	auto it = items.find(key);
+	return it == items.end() ? QString() : it->second.name;
 }

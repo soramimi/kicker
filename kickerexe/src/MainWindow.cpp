@@ -42,7 +42,6 @@ MainWindow::MainWindow(MyApplication *a)
 	ui->label_status->clear();
 	ui->radioButton_hide->click();
 
-//	priv->shortcut_items.resize(26);
 
 	if (the_options->getUndefinedShortcutBehavior() == Options::DelegateToTheDefaultShell) {
 		ui->radioButton_delegate_to_the_default_shell->click();
@@ -72,25 +71,16 @@ MainWindow::~MainWindow()
 void MainWindow::updateShortcutList()
 {
 	ui->tableWidget->clear();
-	ShortcutItem items[26];
-	for (size_t i = 0; i < priv->shortcut_items.size(); i++) {
-		ShortcutItem const &sc = priv->shortcut_items[i];
-		if (sc.key >= 'A' && sc.key <= 'Z') {
-			int row = sc.key - 'A';
-			items[row] = sc;
-		}
-	}
 	int rows = 26;
 	ui->tableWidget->setRowCount(rows);
 	ui->tableWidget->setColumnCount(1);
 	for (int row = 0; row < rows; row++) {
-		ShortcutItem const &sc = items[row];
 		QTableWidgetItem *item;
 		item = new QTableWidgetItem();
 		item->setText(QChar('A' + row));
 		ui->tableWidget->setVerticalHeaderItem(row, item);
 		item = new QTableWidgetItem();
-		item->setText(sc.name);
+		item->setText(shortcutName(priv->shortcut_items, 'A' + row));
 		ui->tableWidget->setItem(row, 0, item);
 		ui->tableWidget->setRowHeight(row, 20);
 	}
@@ -244,8 +234,7 @@ void MainWindow::on_pushButton_clear_clicked()
 
 	char c = 'A' + row;
 
-	std::map<int, ShortcutItem>::iterator it = 	priv->shortcut_items.find(c);
-	if (it == priv->shortcut_items.end()) {
+	if (!priv->shortcut_items.count(c)) {
 		return;
 	}
 

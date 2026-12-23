@@ -13,3 +13,5 @@ using Shortcuts = std::map<int, ShortcutItem>;
 
 bool loadShortcuts(const QString &path, Shortcuts &items);
 bool saveShortcuts(const QString &path, const Shortcuts &items);
+
+QString shortcutName(const Shortcuts &items, int key);

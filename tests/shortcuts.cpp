@@ -34,5 +34,13 @@ int main()
 		CHECK(loaded.size() == 1 && loaded.at('Z').command == items.at('Z').command);
 		CHECK(file.open(QIODevice::ReadOnly) && file.readAll() == xml);
 	}
+	for (int pass = 0; pass < 3; ++pass) {
+		for (int key = 'A'; key <= 'Z'; ++key) {
+			CHECK(shortcutName(loaded, key) == (key == 'Z' ? items.at('Z').name : QString()));
+		}
+		CHECK(loaded.size() == 1);
+	}
+	loaded.erase('Z');
+	CHECK(shortcutName(loaded, 'Z').isEmpty() && loaded.empty());
 	return EXIT_SUCCESS;
 }
