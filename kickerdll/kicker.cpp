@@ -16,18 +16,18 @@ HINSTANCE _hInstance = 0;
 #pragma data_seg("jp_soramimi_kicker_shared_data")
 
 HWND s_transparent_hwnd = 0;
-HHOOK s_hMyKeyboardHookLL = 0;
-HHOOK s_hMyMouseHook = 0;
 bool s_hidden = false;
 int s_mouse_point_x = 0;
 int s_mouse_point_y = 0;
 int s_hidden_point_x = 0;
 int s_hidden_point_y = 0;
-bool s_special = false;
 bool s_capslock = false;
 bool s_capture_scan_code = false;
 
 #pragma data_seg()
+static bool s_special = false;
+static HHOOK s_hMyMouseHook = 0;
+static HHOOK s_hMyKeyboardHookLL = 0;
 
 // WH_KEYBOARD_LL runs on the installing thread. Keep its mappings local.
 static DWORD s_functionKey[256] = {};
@@ -340,16 +340,69 @@ void WINAPI kicker_setup(HWND hwnd)
 	s_transparent_hwnd = hwnd;
 }
 
+static void reportHookError(const char *operation)
+{
+	DWORD error = GetLastError();
+	char message[128];
+	snprintf(message, sizeof(message), "Kicker: %s failed (%lu)\n", operation, error);
+	OutputDebugStringA(message);
+}
+
+static void removeHook(HHOOK &hook, const char *operation)
+{
+	if (!hook) return;
+	if (UnhookWindowsHookEx(hook)) {
+		hook = nullptr;
+	} else {
+		reportHookError(operation);
+	}
+}
+
+static bool stopHooks()
+{
+	removeHook(s_hMyKeyboardHookLL, "UnhookWindowsHookEx(WH_KEYBOARD_LL)");
+	removeHook(s_hMyMouseHook, "UnhookWindowsHookEx(WH_MOUSE)");
+	s_special = false;
+	for (DWORD &fk : s_functionKey) {
+		if (fk) {
+			InputVK(fk, false);
+			fk = 0;
+		}
+	}
+	return !s_hMyMouseHook && !s_hMyKeyboardHookLL;
+}
+
+// Keep the original void callbacks for clients of GetKickerAPI1.
+extern "C" DLLEXPORT bool WINAPI KickerSetHooks(bool enable)
+{
+	if (!enable) return stopHooks();
+	if (!s_hMyMouseHook) {
+		s_hMyMouseHook = SetWindowsHookEx(WH_MOUSE, MyMouseHook, _hInstance, 0);
+		if (!s_hMyMouseHook) {
+			reportHookError("SetWindowsHookEx(WH_MOUSE)");
+			stopHooks();
+			return false;
+		}
+	}
+	if (!s_hMyKeyboardHookLL) {
+		s_hMyKeyboardHookLL = SetWindowsHookEx(WH_KEYBOARD_LL, MyKeyboardHookLL, _hInstance, 0);
+		if (!s_hMyKeyboardHookLL) {
+			reportHookError("SetWindowsHookEx(WH_KEYBOARD_LL)");
+			stopHooks();
+			return false;
+		}
+	}
+	return true;
+}
+
 void WINAPI kicker_enable()
 {
-	if (!s_hMyMouseHook)      s_hMyMouseHook = SetWindowsHookEx(WH_MOUSE, MyMouseHook, _hInstance, 0);
-	if (!s_hMyKeyboardHookLL) s_hMyKeyboardHookLL = SetWindowsHookEx(WH_KEYBOARD_LL, MyKeyboardHookLL, _hInstance, 0);
+	KickerSetHooks(true);
 }
 
 void WINAPI kicker_disable()
 {
-	if (s_hMyMouseHook)    UnhookWindowsHookEx(s_hMyMouseHook);
-	if (s_hMyKeyboardHookLL) UnhookWindowsHookEx(s_hMyKeyboardHookLL);
+	KickerSetHooks(false);
 }
 
 void WINAPI kicker_show()
