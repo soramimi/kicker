@@ -115,7 +115,7 @@ static unsigned short GetTargetThreadLanguageId()
 {
 	DWORD tid = GetWindowThreadProcessId(GetForegroundWindow(), 0);
 	HKL hkl = GetKeyboardLayout(tid);
-	return (unsigned short)hkl;
+	return LOWORD(reinterpret_cast<ULONG_PTR>(hkl));
 }
 
 static bool isJP()
@@ -298,8 +298,8 @@ LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 					case '9':  fk = VK_F9;  s_fkeys |= BIT_F9;  break;
 					case '0':  fk = VK_F10; s_fkeys |= BIT_F10; break;
 					default:
-						if (isVirtualF11(fk)) { fk = VK_F11; s_fkeys |= BIT_F11; break; }
-						if (isVirtualF12(fk)) { fk = VK_F12; s_fkeys |= BIT_F12; break; }
+						if (isVirtualF11(vk)) { fk = VK_F11; s_fkeys |= BIT_F11; break; }
+						if (isVirtualF12(vk)) { fk = VK_F12; s_fkeys |= BIT_F12; break; }
 						break;
 					}
 					if (fk != 0) {
