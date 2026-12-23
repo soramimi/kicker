@@ -8,7 +8,6 @@
 #include <windows.h>
 #include <set>
 #include "resource.h"
-#include <Psapi.h>
 #include "common.h"
 
 HINSTANCE _hInstance = 0;
@@ -63,17 +62,16 @@ void hide_cursor()
 		SendMessage(s_transparent_hwnd, WM_KICKER_LAYOUT, 0, 0);
 
 		POINT pt;
-		GetCursorPos(&pt);
+		if (!GetCursorPos(&pt)) return;
 		s_mouse_point_x = pt.x;
 		s_mouse_point_y = pt.y;
 
 		RECT rc;
-		GetWindowRect(s_transparent_hwnd, &rc);
+		if (!GetWindowRect(s_transparent_hwnd, &rc)) return;
 		s_hidden_point_x = rc.left;
 		s_hidden_point_y = rc.top;
 
-		SetCursorPos(s_hidden_point_x, s_hidden_point_y);
-		s_hidden = true;
+		s_hidden = SetCursorPos(s_hidden_point_x, s_hidden_point_y) != FALSE;
 	}
 }
 
@@ -185,38 +183,22 @@ HCURSOR CreateTransparentCursor()
 	return hCursor;
 }
 
-wchar_t const *wcsistr(wchar_t const *a, wchar_t const *b)
-{
-	int na = wcslen(a);
-	int nb = wcslen(b);
-	for (int i = 0; i + nb <= na; i++) {
-		if (wcsnicmp(a + i, b, nb) == 0) {
-			return a + i;
-		}
-	}
-	return nullptr;
-}
-
 bool isHideCursorEnabled()
 {
 	HWND hwnd = GetForegroundWindow();
-	DWORD processID;
-	GetWindowThreadProcessId(hwnd, &processID);
-	HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processID);
+	DWORD processID = 0;
+	if (!hwnd || !GetWindowThreadProcessId(hwnd, &processID) || !processID) return false;
+
+	HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processID);
+	if (!process) return false;
+
 	wchar_t processName[MAX_PATH];
-	processName[0] = 0;
-	if (hProcess != NULL) {
-		GetModuleFileNameEx(hProcess, 0, processName, MAX_PATH);
-	}
-	CloseHandle(hProcess);
-#if 0
-	if (wcsistr(processName, L"blender")) {
-		return false;
-	}
-	return true;
-#else
+	DWORD length = MAX_PATH;
+	BOOL ok = QueryFullProcessImageNameW(process, 0, processName, &length);
+	CloseHandle(process);
+	if (!ok || !length || length >= MAX_PATH || hwnd != GetForegroundWindow()) return false;
+
 	return SendMessage(s_transparent_hwnd, WM_KICKER_HIDE_CURSOR_ENABLED, 0, (LPARAM)processName) != 0;
-#endif
 }
 
 LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
