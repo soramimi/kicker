@@ -415,8 +415,9 @@ bool KickerLibrary::nativeEventFilter(const QByteArray &eventType, void *message
 		return true;
 	} else if (msg->message == WM_KICKER_SCANCODE) {
 		char tmp[100];
-		sprintf(tmp, "0x%02X %s", msg->lParam, msg->wParam ? "pressed" : "released");
+		snprintf(tmp, sizeof(tmp), "0x%02X %s", static_cast<unsigned int>(msg->lParam), msg->wParam ? "pressed" : "released");
 		the_mainwindow->setStatusText(tmp, strlen(tmp));
+		return true;
 	} else if (msg->message == WM_KICKER_STATUSTEXT) {
 //		priv->status_text = QString::fromUtf8((char const *)msg->lParam, msg->wParam);
 		the_mainwindow->setStatusText((char const *)msg->lParam, msg->wParam);

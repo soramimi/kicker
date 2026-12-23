@@ -214,7 +214,7 @@ LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 		bool alt_pressed = isPressed(VK_MENU);
 
 		if (s_capture_scan_code) {
-			SendMessage(s_transparent_hwnd, WM_KICKER_SCANCODE, pressed ? 1 : 0, vk);
+			SendMessage(s_transparent_hwnd, WM_KICKER_SCANCODE, pressed ? 1 : 0, data->scanCode);
 		}
 
 		if (vk < 256 && s_functionKey[vk]) {
