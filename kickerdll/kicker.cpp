@@ -15,21 +15,6 @@ HINSTANCE _hInstance = 0;
 
 #pragma data_seg("jp_soramimi_kicker_shared_data")
 
-enum {
-	BIT_F1  = 0x00000001,
-	BIT_F2  = 0x00000002,
-	BIT_F3  = 0x00000004,
-	BIT_F4  = 0x00000008,
-	BIT_F5  = 0x00000010,
-	BIT_F6  = 0x00000020,
-	BIT_F7  = 0x00000040,
-	BIT_F8  = 0x00000080,
-	BIT_F9  = 0x00000100,
-	BIT_F10 = 0x00000200,
-	BIT_F11 = 0x00000400,
-	BIT_F12 = 0x00000800,
-};
-
 HWND s_transparent_hwnd = 0;
 HHOOK s_hMyKeyboardHookLL = 0;
 HHOOK s_hMyMouseHook = 0;
@@ -39,11 +24,13 @@ int s_mouse_point_y = 0;
 int s_hidden_point_x = 0;
 int s_hidden_point_y = 0;
 bool s_special = false;
-unsigned short s_fkeys = 0;
 bool s_capslock = false;
 bool s_capture_scan_code = false;
 
 #pragma data_seg()
+
+// WH_KEYBOARD_LL runs on the installing thread. Keep its mappings local.
+static DWORD s_functionKey[256] = {};
 
 #include <sys/stat.h>
 
@@ -248,6 +235,13 @@ LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 			SendMessage(s_transparent_hwnd, WM_KICKER_SCANCODE, pressed ? 1 : 0, vk);
 		}
 
+		if (vk < 256 && s_functionKey[vk]) {
+			DWORD fk = s_functionKey[vk];
+			if (released) s_functionKey[vk] = 0;
+			InputVK(fk, pressed);
+			return 1;
+		}
+
 		if (0) { // debug
 			int i = GetKeyboardType(0);
 			char tmp[100];
@@ -286,23 +280,12 @@ LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 				if (s_special) {
 					s_special = false;
 					DWORD fk = 0;
-					switch (vk) {
-					case '1':  fk = VK_F1;  s_fkeys |= BIT_F1;  break;
-					case '2':  fk = VK_F2;  s_fkeys |= BIT_F2;  break;
-					case '3':  fk = VK_F3;  s_fkeys |= BIT_F3;  break;
-					case '4':  fk = VK_F4;  s_fkeys |= BIT_F4;  break;
-					case '5':  fk = VK_F5;  s_fkeys |= BIT_F5;  break;
-					case '6':  fk = VK_F6;  s_fkeys |= BIT_F6;  break;
-					case '7':  fk = VK_F7;  s_fkeys |= BIT_F7;  break;
-					case '8':  fk = VK_F8;  s_fkeys |= BIT_F8;  break;
-					case '9':  fk = VK_F9;  s_fkeys |= BIT_F9;  break;
-					case '0':  fk = VK_F10; s_fkeys |= BIT_F10; break;
-					default:
-						if (isVirtualF11(vk)) { fk = VK_F11; s_fkeys |= BIT_F11; break; }
-						if (isVirtualF12(vk)) { fk = VK_F12; s_fkeys |= BIT_F12; break; }
-						break;
-					}
+					if (vk >= '1' && vk <= '9') fk = VK_F1 + vk - '1';
+					else if (vk == '0') fk = VK_F10;
+					else if (isVirtualF11(vk)) fk = VK_F11;
+					else if (isVirtualF12(vk)) fk = VK_F12;
 					if (fk != 0) {
+						s_functionKey[vk] = fk;
 						InputVK(fk, pressed);
 						return 1;
 					}
@@ -335,20 +318,6 @@ LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 					return 1;
 				}
 			}
-		} else {
-			if (s_fkeys & BIT_F1)  { InputVK(VK_F1, false); }
-			if (s_fkeys & BIT_F2)  { InputVK(VK_F2, false); }
-			if (s_fkeys & BIT_F3)  { InputVK(VK_F3, false); }
-			if (s_fkeys & BIT_F4)  { InputVK(VK_F4, false); }
-			if (s_fkeys & BIT_F5)  { InputVK(VK_F5, false); }
-			if (s_fkeys & BIT_F6)  { InputVK(VK_F6, false); }
-			if (s_fkeys & BIT_F7)  { InputVK(VK_F7, false); }
-			if (s_fkeys & BIT_F8)  { InputVK(VK_F8, false); }
-			if (s_fkeys & BIT_F9)  { InputVK(VK_F9, false); }
-			if (s_fkeys & BIT_F10) { InputVK(VK_F10, false); }
-			if (s_fkeys & BIT_F11) { InputVK(VK_F11, false); }
-			if (s_fkeys & BIT_F12) { InputVK(VK_F12, false); }
-			s_fkeys = 0;
 		}
 	}
 	return CallNextHookEx(s_hMyKeyboardHookLL, code, wParam, lParam);
