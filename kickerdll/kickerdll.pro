@@ -1,7 +1,11 @@
+CONFIG(debug,debug|release):DLLDESTDIR=$$PWD/../build/debug
+CONFIG(release,debug|release):DLLDESTDIR=$$PWD/../build/release
+
 TEMPLATE = lib
 CONFIG += dll c++11
 CONFIG -= app_bundle
 CONFIG -= qt
+DESTDIR = $$PWD/../_bin
 
 TARGET=kicker
 
@@ -17,8 +21,3 @@ HEADERS += \
 
 LIBS += gdi32.lib
 LIBS += user32.lib
-
-Debug:DLLDESTDIR=$$PWD/../build/debug
-Release:DLLDESTDIR=$$PWD/../build/release
-
-

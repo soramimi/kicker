@@ -333,7 +333,6 @@ bool loadShortcutDefines(QString const &path, std::vector<ShortcutItem> *out)
 					state = STATE_ITEMS;
 				}
 			} else if (laststate == STATE_ITEMS) {
-				QStringView data;
 				QXmlStreamAttributes atts = reader.attributes();
 				if (reader.name().toString() == "item") {
 					item = ShortcutItem();

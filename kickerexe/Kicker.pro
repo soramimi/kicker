@@ -1,13 +1,11 @@
-#-------------------------------------------------
-#
-# Project created by QtCreator 2014-10-28T11:16:13
-#
-#-------------------------------------------------
+CONFIG(debug,debug|release):DESTDIR=$$PWD/../build/debug
+CONFIG(release,debug|release):DESTDIR=$$PWD/../build/release
 
 QT       += core gui xml widgets
 
 TARGET = kicker
 TEMPLATE = app
+DESTDIR = $$PWD/../_bin
 
 TRANSLATIONS = kicker_ja.ts
 
@@ -41,5 +39,3 @@ RESOURCES += \
 win32:RC_FILE = Kicker.rc
 win32:LIBS += user32.lib
 
-Debug:DESTDIR=$$PWD/../build/debug
-Release:DESTDIR=$$PWD/../build/release

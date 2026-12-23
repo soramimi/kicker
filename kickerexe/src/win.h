@@ -41,6 +41,9 @@ public:
 	void enable(bool f);
 	void enableCaptureScanCode(bool f);
 	static void execute(const QString &cmd);
+
+	// QAbstractNativeEventFilter interface
+public:
 };
 
 #endif // WIN_H

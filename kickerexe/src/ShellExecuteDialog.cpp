@@ -1,9 +1,11 @@
-#include <windows.h>
-#include <shlobj.h>
 #include "ShellExecuteDialog.h"
 #include "ui_ShellExecuteDialog.h"
 #include "win.h"
 #include <QScreen>
+#include <QApplication>
+#include <QScreen>
+#include <shlobj.h>
+#include <windows.h>
 
 ShellExecuteDialog::ShellExecuteDialog(QWidget *parent) :
 	QDialog(parent),
@@ -15,7 +17,6 @@ ShellExecuteDialog::ShellExecuteDialog(QWidget *parent) :
 	setWindowFlags(flags);
 
 	QRect screen = QApplication::primaryScreen()->geometry();
-	qDebug() << screen;
 	move(screen.center() - rect().center());
 
 	bool isadmin = IsUserAnAdmin();
@@ -52,7 +53,9 @@ void ShellExecuteDialog::reject()
 	hide();
 }
 
+#include <QApplication>
 #include <QFileDialog>
+#include <QScreen>
 
 void ShellExecuteDialog::on_pushButton_browse_clicked()
 {
