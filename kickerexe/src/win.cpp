@@ -425,7 +425,7 @@ bool KickerLibrary::nativeEventFilter(const QByteArray &eventType, void *message
 		return true;
 	} else if (msg->message == WM_KICKER_HIDE_CURSOR_ENABLED) {
 		QString path = QString::fromUtf16((ushort const *)msg->lParam);
-		if (path.indexOf("blender", Qt::CaseInsensitive) >= 0) {
+		if (path.contains(QStringLiteral("blender"), Qt::CaseInsensitive)) {
 			*result = 0;
 		} else {
 			*result = 1;

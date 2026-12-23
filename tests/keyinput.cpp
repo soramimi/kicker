@@ -35,6 +35,19 @@ int main()
 	const Mapping f2 = {Route::Function, 0x71};
 	auto arm = [&] { return send(prefix, true, {Route::Pass, 0}, false, true); };
 
+	// JIS Eisu can arrive without a matching key-up. Only a new prefix
+	// down after the converted key is released should arm the next chord.
+	for (int i = 0; i < 3; ++i) {
+		CHECK(arm().route == Route::Suppress);
+		auto result = send(a, true, character);
+		CHECK(result.route == Route::Translate && result.flags == 0);
+		CHECK(arm().route == Route::Suppress); // repeat while A is held
+		CHECK(send(a, false).route == Route::Suppress);
+		CHECK(send(a, true, character).route == Route::Pass);
+		CHECK(send(a, false).route == Route::Pass);
+	}
+	CHECK(send(prefix, false).route == Route::Suppress);
+
 	// Prefix is one-shot. Character repeats use the retained conversion
 	// and each event carries its own Shift snapshot.
 	CHECK(arm().route == Route::Suppress);

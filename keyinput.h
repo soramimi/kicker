@@ -56,6 +56,7 @@ class State {
 	};
 	Held held_[KeyCount] = {};
 	bool special_ = false;
+	unsigned convertedKey_ = KeyCount; // no active conversion
 
 	static Decision output(Mapping mapping, const Event &e, bool repeat)
 	{
@@ -79,12 +80,19 @@ public:
 		if (!e.down) {
 			Mapping mapping = held.mapping;
 			held = {};
+			if (e.id == convertedKey_) convertedKey_ = KeyCount;
 			if (mapping.route == Route::Prefix ||
 				(mapping.route == Route::Pass && e.cancelPrefixOnUp))
 				special_ = false;
 			return output(mapping, e, false);
 		}
-		if (held.down) return output(held.mapping, e, true);
+		if (held.down) {
+			// JIS Eisu may omit key-up. Accept another prefix down once
+			// the converted key is up, ignoring repeats during the chord.
+			if (held.mapping.route == Route::Prefix && e.armPrefix && convertedKey_ == KeyCount)
+				special_ = true;
+			return output(held.mapping, e, true);
+		}
 
 		held.down = true;
 		// Choose the route only on the initial down. Even a passed key
@@ -96,6 +104,7 @@ public:
 			held.mapping = {Route::Prefix, 0};
 		} else if (special_ && e.conversion.route != Route::Pass) {
 			special_ = false;
+			convertedKey_ = e.id;
 			held.mapping = e.conversion;
 		} else if (e.shortcut && !e.priorityShortcut && shortcut()) {
 			held.mapping = {Route::Suppress, 0};
@@ -107,6 +116,7 @@ public:
 	void reset(Release release)
 	{
 		special_ = false;
+		convertedKey_ = KeyCount;
 		for (auto &held : held_) {
 			if (held.mapping.route == Route::Function) release(held.mapping.vk);
 			held = {};
