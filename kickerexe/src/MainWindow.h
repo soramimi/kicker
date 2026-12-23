@@ -80,7 +80,7 @@ private slots:
 	void on_pushButton_browse_clicked();
 
 
-	void on_pushButton_clicked();
+	void on_pushButton_settings_clicked();
 
 	void on_pushButton_clear_clicked();
 

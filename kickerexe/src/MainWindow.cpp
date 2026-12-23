@@ -1,4 +1,10 @@
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
 #include <QMessageBox>
+#include <QSettings>
+#include <QVBoxLayout>
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 #include "MySettings.h"
@@ -266,10 +272,58 @@ void MainWindow::saveShortcutDefines(const Shortcuts &updated)
 	updateShortcutList();
 }
 
-void MainWindow::on_pushButton_clicked()
+void MainWindow::on_pushButton_settings_clicked()
 {
-}
+	// The application uses INI files by default. Read the user's Windows startup list directly.
+	QSettings startup(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+		QSettings::NativeFormat);
+	const QString key = QStringLiteral("Kicker");
+	const QString path = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+	const QString command = QStringLiteral("\"%1\"").arg(path);
+	const QVariant previous = startup.value(key);
+	if (startup.status() != QSettings::NoError) {
+		QMessageBox::warning(this, tr("Settings"), tr("Could not read the startup settings."));
+		return;
+	}
 
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Settings"));
+	auto layout = new QVBoxLayout(&dialog);
+	auto startupBox = new QCheckBox(tr("Start Kicker when I sign in to Windows"), &dialog);
+	startupBox->setChecked(previous.isValid());
+	layout->addWidget(startupBox);
+	if (previous.isValid() && previous.toString().compare(command, Qt::CaseInsensitive) != 0) {
+		auto details = new QLabel(&dialog);
+		details->setTextFormat(Qt::PlainText);
+		details->setWordWrap(true);
+		details->setText(tr("A different command is registered as Kicker. Unchecking will remove it.\n%1")
+			.arg(previous.toString()));
+		layout->addWidget(details);
+	}
+	auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	layout->addWidget(buttons);
+
+	if (dialog.exec() != QDialog::Accepted) return;
+	const bool enable = startupBox->isChecked();
+	if (enable == previous.isValid()) return;
+
+	if (startup.value(key) != previous) {
+		QMessageBox::warning(this, tr("Settings"), tr("The startup entry changed. Reopen Settings and try again."));
+		return;
+	}
+	if (enable) {
+		startup.setValue(key, command);
+	} else {
+		startup.remove(key);
+	}
+	startup.sync();
+	const auto saved = startup.value(key);
+	if (startup.status() != QSettings::NoError || (enable ? saved.toString() != command : saved.isValid())) {
+		QMessageBox::warning(this, tr("Settings"), tr("Could not update the startup settings."));
+	}
+}
 
 void MainWindow::on_radioButton_do_nothing_clicked()
 {

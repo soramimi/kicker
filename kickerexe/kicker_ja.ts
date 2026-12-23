@@ -12,6 +12,36 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>&amp;Settings</source>
+        <translation>設定(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Could not read the startup settings.</source>
+        <translation>スタートアップの登録状況を読み取れませんでした。</translation>
+    </message>
+    <message>
+        <source>Start Kicker when I sign in to Windows</source>
+        <translation>Windows へのサインイン時に Kicker を起動する</translation>
+    </message>
+    <message>
+        <source>A different command is registered as Kicker. Unchecking will remove it.
+%1</source>
+        <translation>Kicker という名前で別のコマンドが登録されています。チェックを外すと次の登録が解除されます。
+%1</translation>
+    </message>
+    <message>
+        <source>The startup entry changed. Reopen Settings and try again.</source>
+        <translation>スタートアップの登録内容が変更されました。設定を開き直してください。</translation>
+    </message>
+    <message>
+        <source>Could not update the startup settings.</source>
+        <translation>スタートアップの登録内容を更新できませんでした。</translation>
+    </message>
+    <message>
         <location filename="src/MainWindow.ui" line="14"/>
         <source>Kicker</source>
         <translation></translation>
