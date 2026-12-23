@@ -3,6 +3,7 @@
 
 #define DLLEXPORT __declspec(dllexport)
 #include "KickerAPI.h"
+#include "CursorRestore.h"
 
 #include <stdio.h>
 #include <windows.h>
@@ -15,9 +16,7 @@ HINSTANCE _hInstance = 0;
 #pragma data_seg("jp_soramimi_kicker_shared_data")
 
 HWND s_transparent_hwnd = 0;
-bool s_hidden = false;
-int s_mouse_point_x = 0;
-int s_mouse_point_y = 0;
+CursorRestore s_cursor = {};
 int s_hidden_point_x = 0;
 int s_hidden_point_y = 0;
 bool s_capslock = false;
@@ -47,30 +46,37 @@ void debug_counter()
 	debug_print(tmp);
 }
 
+static void reportHookError(const char *operation)
+{
+	DWORD error = GetLastError();
+	char message[128];
+	snprintf(message, sizeof(message), "Kicker: %s failed (%lu)\n", operation, error);
+	OutputDebugStringA(message);
+}
+
 void show_cursor()
 {
-	if (s_hidden) {
-		SetCursorPos(s_mouse_point_x, s_mouse_point_y);
-		s_hidden = false;
+	if (!s_cursor.restore(SetCursorPos)) {
+		reportHookError("SetCursorPos(restore)");
 	}
 }
 
 void hide_cursor()
 {
-	if (!s_hidden && !GetCapture()) {
+	if (!s_cursor.pending && !GetCapture()) {
 		SendMessage(s_transparent_hwnd, WM_KICKER_LAYOUT, 0, 0);
 
 		POINT pt;
 		if (!GetCursorPos(&pt)) return;
-		s_mouse_point_x = pt.x;
-		s_mouse_point_y = pt.y;
+		s_cursor.x = pt.x;
+		s_cursor.y = pt.y;
 
 		RECT rc;
 		if (!GetWindowRect(s_transparent_hwnd, &rc)) return;
 		s_hidden_point_x = rc.left;
 		s_hidden_point_y = rc.top;
 
-		s_hidden = SetCursorPos(s_hidden_point_x, s_hidden_point_y) != FALSE;
+		s_cursor.pending = SetCursorPos(s_hidden_point_x, s_hidden_point_y) != FALSE;
 	}
 }
 
@@ -316,14 +322,6 @@ void WINAPI kicker_setup(HWND hwnd)
 	s_transparent_hwnd = hwnd;
 }
 
-static void reportHookError(const char *operation)
-{
-	DWORD error = GetLastError();
-	char message[128];
-	snprintf(message, sizeof(message), "Kicker: %s failed (%lu)\n", operation, error);
-	OutputDebugStringA(message);
-}
-
 static void removeHook(HHOOK &hook, const char *operation)
 {
 	if (!hook) return;
@@ -338,6 +336,8 @@ static bool stopHooks()
 {
 	removeHook(s_hMyKeyboardHookLL, "UnhookWindowsHookEx(WH_KEYBOARD_LL)");
 	removeHook(s_hMyMouseHook, "UnhookWindowsHookEx(WH_MOUSE)");
+	// Retry a failed shutdown restore once, even if no further mouse events arrive.
+	show_cursor();
 	s_keys.reset([](unsigned vk) { InputVK(vk, false); });
 	return !s_hMyMouseHook && !s_hMyKeyboardHookLL;
 }

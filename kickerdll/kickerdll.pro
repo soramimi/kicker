@@ -17,6 +17,7 @@ SOURCES += \
 HEADERS += \
     common.h \
     ../keyinput.h \
+    CursorRestore.h \
     KickerAPI.h \
     resource.h
 
