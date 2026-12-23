@@ -28,7 +28,6 @@ private:
 
 	void onShellExecute(MSG *msg);
 	bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
-	static HMODULE load_(char const *path, KICKER_API_1 *api);
 	bool GetRequest(int vk, Request *req);
 	void Invoke(Request const &req);
 	void doShowMainWindow();
@@ -38,7 +37,8 @@ public:
 	~KickerLibrary();
 	bool load();
 	void setup(DecoyWindow *widget);
-	void enable(bool f);
+	bool start();
+	void shutdown();
 	void enableCaptureScanCode(bool f);
 	static void execute(const QString &cmd);
 

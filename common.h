@@ -5,7 +5,7 @@
 #include <Windows.h>
 
 #ifndef DLLEXPORT
-#define DLLEXPORT __declspec(dllexport)
+#define DLLEXPORT
 #endif
 
 #define WM_KICKER_LAYOUT (WM_APP + 100)

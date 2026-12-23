@@ -26,7 +26,7 @@ MainWindow::MainWindow(MyApplication *a)
 	priv->app = a;
 	connect(this, SIGNAL(updateStatusText()), this, SLOT(doUpdateStatusText()));
 
-	tray_icon_menu = new QMenu();
+	tray_icon_menu = new QMenu(this);
 	tray_icon_menu->addAction(ui->action_open);
 	tray_icon_menu->addAction(ui->action_exit);
 	tray_icon = new QSystemTrayIcon(this);
@@ -62,6 +62,9 @@ MainWindow::MainWindow(MyApplication *a)
 
 MainWindow::~MainWindow()
 {
+	priv->app->lib.shutdown();
+	delete the_decoywindow;
+	delete shell_execute_dialog;
 	delete priv;
 	delete ui;
 }
@@ -97,11 +100,8 @@ void MainWindow::updateShortcutList()
 void MainWindow::closeEvent(QCloseEvent *e)
 {
 	if (quit_accept) {
-		the_decoywindow->close();
-		delete the_decoywindow;
-		shell_execute_dialog->close();
-		delete shell_execute_dialog;
 		e->accept();
+		QCoreApplication::exit(0);
 	} else {
 		e->ignore();
 		hide();

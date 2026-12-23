@@ -221,7 +221,7 @@ bool isHideCursorEnabled()
 
 LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 {
-	if (code == HC_ACTION && lParam) {
+	if (s_transparent_hwnd && code == HC_ACTION && lParam) {
 		KBDLLHOOKSTRUCT *data = (KBDLLHOOKSTRUCT *)lParam;
 		bool pressed = (wParam == WM_KEYDOWN) || (wParam == WM_SYSKEYDOWN);
 		bool released = (wParam == WM_KEYUP) || (wParam == WM_SYSKEYUP);

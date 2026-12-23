@@ -5,7 +5,7 @@
 #include <QApplication>
 #include "MainWindow.h"
 #include "DecoyWindow.h"
-#include "../kickerdll/KickerAPI.h"
+#include "common.h"
 #include "ShellExecuteDialog.h"
 #include <deque>
 
@@ -37,6 +37,9 @@ QSize getPrimaryScreenSize()
 struct KickerLibrary::Private {
 	HMODULE hKickerModule;
 	KICKER_API_1 kicker_api;
+	bool (WINAPI *setHooks)(bool);
+	bool started = false;
+	bool canUnload = true;
 	DecoyWindow *window;
 	std::deque<Request> request_queue;
 };
@@ -49,47 +52,24 @@ KickerLibrary::KickerLibrary()
 
 KickerLibrary::~KickerLibrary()
 {
-	FreeLibrary(priv->hKickerModule);
+	shutdown();
+	if (priv->hKickerModule && priv->canUnload) FreeLibrary(priv->hKickerModule);
 	delete priv;
-}
-
-static void getproc_(FARPROC &fn, HMODULE h, char const *name)
-{
-	fn = GetProcAddress(h, name);
-	if (!fn) throw QString(name);
-}
-
-#include <intrin.h>
-
-HMODULE KickerLibrary::load_(char const *path, KICKER_API_1 *api)
-{
-	HMODULE h;
-	h = LoadLibraryA(path);
-	if (h) {
-		fn_GetKickerAPI1_t getapi;
-		getproc_((FARPROC &)getapi, h, "GetKickerAPI1");
-		if (getapi(api, sizeof(KICKER_API_1))) {
-			return h;
-		}
-		FreeLibrary(h);
-	} else {
-//		DWORD e = GetLastError();
-//		__nop();
-	}
-	return 0;
 }
 
 bool KickerLibrary::load()
 {
-	char const *path = "kicker.dll";
-	try {
-		priv->hKickerModule = load_(path, &priv->kicker_api);
-		if (!priv->hKickerModule) throw QString(path);
-		return true;
-	} catch (QString const &) {
+	HMODULE module = LoadLibraryW(L"kicker.dll");
+	if (!module) return false;
+	auto getApi = reinterpret_cast<fn_GetKickerAPI1_t>(GetProcAddress(module, "GetKickerAPI1"));
+	auto setHooks = reinterpret_cast<decltype(priv->setHooks)>(GetProcAddress(module, "KickerSetHooks"));
+	if (!getApi || !setHooks || !getApi(&priv->kicker_api, sizeof(KICKER_API_1))) {
+		FreeLibrary(module);
+		return false;
 	}
-	priv->hKickerModule = 0;
-	return false;
+	priv->setHooks = setHooks;
+	priv->hKickerModule = module;
+	return true;
 }
 
 void KickerLibrary::setup(DecoyWindow *widget)
@@ -100,16 +80,28 @@ void KickerLibrary::setup(DecoyWindow *widget)
 	priv->kicker_api.setup((HWND)hwnd);
 }
 
-void KickerLibrary::enable(bool f)
+bool KickerLibrary::start()
 {
-	if (!priv->hKickerModule) return;
-	if (f) {
-		priv->kicker_api.enable();
-	} else {
-		priv->kicker_api.disable();
-	}
+	if (!priv->hKickerModule || !priv->window) return false;
+	if (priv->started) return true;
+	qApp->installNativeEventFilter(this);
+	priv->started = true;
+	if (priv->setHooks(true)) return true;
+	shutdown();
+	return false;
 }
 
+void KickerLibrary::shutdown()
+{
+	if (!priv->started) return;
+	priv->started = false;
+	priv->kicker_api.show();
+	priv->canUnload = priv->setHooks(false);
+	priv->kicker_api.setup(nullptr);
+	qApp->removeNativeEventFilter(this);
+	priv->window = nullptr;
+	priv->request_queue.clear();
+}
 
 HWND GetInputTargetWindow()
 {
@@ -179,7 +171,7 @@ void KickerLibrary::doShellExecute()
 
 void KickerLibrary::enableCaptureScanCode(bool f)
 {
-	priv->kicker_api.enable_capture_scan_code(f);
+	if (priv->started) priv->kicker_api.enable_capture_scan_code(f);
 }
 
 typedef BOOL (WINAPI *fn_IsWow64Process_t)(HANDLE hProcess, BOOL *Wow64Process);

@@ -67,11 +67,13 @@ int main(int argc, char *argv[])
 				ret = 1;
 			} else {
 				a.lib.setup(w.getDecoyWindow());
-				a.lib.enable(true);
-				a.installNativeEventFilter(&a.lib);
-//				w.hide();
-				a.exec();
-				ret = 0;
+				if (a.lib.start()) {
+					ret = a.exec();
+					a.lib.shutdown();
+				} else {
+					QMessageBox::warning(&w, qApp->applicationName(), "Could not install input hooks.");
+					ret = 1;
+				}
 			}
 		}
 	}
