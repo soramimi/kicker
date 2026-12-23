@@ -3,6 +3,7 @@
 #define KICKER_COMMON_H__
 
 #include <Windows.h>
+#include "keyinput.h"
 
 #ifndef DLLEXPORT
 #define DLLEXPORT

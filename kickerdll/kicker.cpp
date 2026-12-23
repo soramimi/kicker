@@ -24,12 +24,11 @@ bool s_capslock = false;
 bool s_capture_scan_code = false;
 
 #pragma data_seg()
-static bool s_special = false;
 static HHOOK s_hMyMouseHook = 0;
 static HHOOK s_hMyKeyboardHookLL = 0;
 
 // WH_KEYBOARD_LL runs on the installing thread. Keep its mappings local.
-static DWORD s_functionKey[256] = {};
+static KeyInput::State s_keys;
 
 #include <sys/stat.h>
 
@@ -85,6 +84,7 @@ static void InputVK(DWORD vk, bool press)
 	in[0].ki.wScan = 0;
 	in[0].ki.dwFlags = 0;
 	in[0].ki.time = 0;
+	in[0].ki.dwExtraInfo = KICKER_INPUT_TAG;
 	if (!press) {
 		in[0].ki.dwFlags |= KEYEVENTF_KEYUP;
 	}
@@ -92,7 +92,7 @@ static void InputVK(DWORD vk, bool press)
 #else
 	DWORD flags = 0;
 	if (!press) flags |= KEYEVENTF_KEYUP;
-	keybd_event((BYTE)vk, 0, flags, 0);
+	keybd_event((BYTE)vk, 0, flags, KICKER_INPUT_TAG);
 #endif
 }
 
@@ -201,105 +201,99 @@ bool isHideCursorEnabled()
 	return SendMessage(s_transparent_hwnd, WM_KICKER_HIDE_CURSOR_ENABLED, 0, (LPARAM)processName) != 0;
 }
 
+static KeyInput::Mapping conversionFor(DWORD vk)
+{
+	using KeyInput::Route;
+	if (isVirtualColon(vk)) return {Route::Translate, VK_OEM_1};
+	if ((vk >= 'A' && vk <= 'Z') || vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD ||
+		vk == VK_SPACE || vk == VK_RETURN || vk == VK_TAB || vk == VK_ESCAPE || vk == VK_BACK) {
+		switch (vk) {
+		case VK_RETURN: // execution dialog
+		case 'F': // IME toggle
+		case 'C': // IME non-convert
+		case 'V': // IME convert
+		case 'W': case 'O': case VK_SPACE: case VK_TAB: case VK_ESCAPE: case VK_BACK:
+			return {Route::TranslateOnce, vk};
+		default:
+			return {Route::Translate, vk};
+		}
+	}
+	if (vk >= '1' && vk <= '9') return {Route::Function, VK_F1 + vk - '1'};
+	if (vk == '0') return {Route::Function, VK_F10};
+	if (isVirtualF11(vk)) return {Route::Function, VK_F11};
+	if (isVirtualF12(vk)) return {Route::Function, VK_F12};
+	return {Route::Pass, 0};
+}
+
+static bool isModifier(DWORD vk)
+{
+	switch (vk) {
+	case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT:
+	case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+	case VK_MENU: case VK_LMENU: case VK_RMENU:
+		return true;
+	default:
+		return false;
+	}
+}
+
 LRESULT CALLBACK MyKeyboardHookLL(int code, WPARAM wParam, LPARAM lParam)
 {
 	if (s_transparent_hwnd && code == HC_ACTION && lParam) {
-		KBDLLHOOKSTRUCT *data = (KBDLLHOOKSTRUCT *)lParam;
-		bool pressed = (wParam == WM_KEYDOWN) || (wParam == WM_SYSKEYDOWN);
-		bool released = (wParam == WM_KEYUP) || (wParam == WM_SYSKEYUP);
-		DWORD vk = data->vkCode;
+		const auto *data = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
+		const bool pressed = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+		const bool released = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
+		const bool injected = (data->flags & LLKHF_INJECTED) != 0;
+		if (!pressed && !released)
+			return CallNextHookEx(s_hMyKeyboardHookLL, code, wParam, lParam);
 
-		bool shift_pressed = isPressed(VK_SHIFT);
-		bool ctrl_pressed = isPressed(VK_CONTROL);
-		bool alt_pressed = isPressed(VK_MENU);
+		const DWORD vk = data->vkCode;
+		const bool arrow = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN;
+
+		// WH_KEYBOARD_LL is called before the current event updates the
+		// asynchronous key state. For non-modifier downs this gives the
+		// Shift/Ctrl/Alt state at the source event, not at message dispatch.
+		const bool shift_pressed = isPressed(VK_SHIFT);
+		const bool ctrl_pressed = isPressed(VK_CONTROL);
+		const bool alt_pressed = isPressed(VK_MENU);
 
 		if (s_capture_scan_code) {
 			SendMessage(s_transparent_hwnd, WM_KICKER_SCANCODE, pressed ? 1 : 0, data->scanCode);
 		}
 
-		if (vk < 256 && s_functionKey[vk]) {
-			DWORD fk = s_functionKey[vk];
-			if (released) s_functionKey[vk] = 0;
-			InputVK(fk, pressed);
+		if (injected && data->dwExtraInfo == KICKER_INPUT_TAG) {
+			// Preserve cursor hiding for generated navigation keys, but
+			// never feed our own virtual keys back into the mapper.
+			if (arrow && isHideCursorEnabled()) hide_cursor();
+			return CallNextHookEx(s_hMyKeyboardHookLL, code, wParam, lParam);
+		}
+		using KeyInput::Route;
+		const auto conversion = conversionFor(vk);
+		const bool shortcut = ctrl_pressed && alt_pressed;
+		const KeyInput::Event event = {
+			KeyInput::keyId(vk, data->scanCode, (data->flags & LLKHF_EXTENDED) != 0, injected),
+			pressed, shift_pressed,
+			isCapsLock(vk) && !shift_pressed && !ctrl_pressed && !alt_pressed,
+			conversion.route == Route::Pass && !arrow && !isModifier(vk),
+			shortcut, shortcut && vk == VK_OEM_2, conversion
+		};
+		const auto decision = s_keys.process(event, [vk]() {
+			return SendMessage(s_transparent_hwnd, WM_KICKER_SHORTCUT, vk, 0) == SHORTCUT_HANDLED;
+		});
+		switch (decision.route) {
+		case Route::Translate:
+			PostMessage(s_transparent_hwnd, WM_KICKER_INPUTKEY, decision.vk, decision.flags);
 			return 1;
-		}
-
-		if (0) { // debug
-			int i = GetKeyboardType(0);
-			char tmp[100];
-			sprintf(tmp, "VK=0x%02X %s", vk & 0xff, pressed ? "Pressed" : "Released");
-			SendMessage(s_transparent_hwnd, WM_KICKER_STATUSTEXT, strlen(tmp), (LPARAM)tmp);
-			//debug_print(tmp);
-		}
-
-		if (vk == VK_OEM_2 && pressed && ctrl_pressed && alt_pressed) {
-			SendMessage(s_transparent_hwnd, WM_KICKER_SHORTCUT, vk, 0);
+		case Route::Function:
+			InputVK(decision.vk, decision.down);
 			return 1;
-		}
-
-		if (isCapsLock(vk) && pressed && !shift_pressed && !ctrl_pressed && !alt_pressed) {
-			s_special = true;
+		case Route::Suppress:
 			return 1;
-		}
-
-		if (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) { // hide cursor
-			if (isHideCursorEnabled()) {
-				hide_cursor();
-			}
-		} else if ((vk >= 'A' && vk <= 'Z') || vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD || vk == VK_SPACE || vk == VK_RETURN || vk == VK_TAB || vk == VK_ESCAPE || vk == VK_BACK || isVirtualColon(vk)) {
-			if (pressed) {
-				if (s_special) {
-					s_special = false;
-					if (isVirtualColon(vk)) {
-						vk = VK_OEM_1;
-					}
-					PostMessage(s_transparent_hwnd, WM_KICKER_INPUTKEY, vk, 0);
-					return 1;
-				}
-			}
-		} else if ((vk >= '0' && vk <= '9') || isVirtualF11(vk) || isVirtualF12(vk)) { // virtual function keys
-			if (pressed) {
-				if (s_special) {
-					s_special = false;
-					DWORD fk = 0;
-					if (vk >= '1' && vk <= '9') fk = VK_F1 + vk - '1';
-					else if (vk == '0') fk = VK_F10;
-					else if (isVirtualF11(vk)) fk = VK_F11;
-					else if (isVirtualF12(vk)) fk = VK_F12;
-					if (fk != 0) {
-						s_functionKey[vk] = fk;
-						InputVK(fk, pressed);
-						return 1;
-					}
-				}
-			}
-		} else {
-			if (released) {
-				switch (vk) {
-				case VK_SHIFT:
-				case VK_LSHIFT:
-				case VK_RSHIFT:
-				case VK_MENU:
-				case VK_LMENU:
-				case VK_RMENU:
-				case VK_CONTROL:
-				case VK_LCONTROL:
-				case VK_RCONTROL:
-				case '0':
-					break;
-				default:
-					s_special = false;
-					break;
-				}
-			}
-		}
-		if (pressed) {
-			if (ctrl_pressed && alt_pressed) { // Ctrl+Alt shutcut
-				LRESULT r = SendMessage(s_transparent_hwnd, WM_KICKER_SHORTCUT, vk, 0);
-				if (r == SHORTCUT_HANDLED) {
-					return 1;
-				}
-			}
+		case Route::Pass:
+			if (arrow && isHideCursorEnabled()) hide_cursor();
+			break;
+		default:
+			break;
 		}
 	}
 	return CallNextHookEx(s_hMyKeyboardHookLL, code, wParam, lParam);
@@ -344,13 +338,7 @@ static bool stopHooks()
 {
 	removeHook(s_hMyKeyboardHookLL, "UnhookWindowsHookEx(WH_KEYBOARD_LL)");
 	removeHook(s_hMyMouseHook, "UnhookWindowsHookEx(WH_MOUSE)");
-	s_special = false;
-	for (DWORD &fk : s_functionKey) {
-		if (fk) {
-			InputVK(fk, false);
-			fk = 0;
-		}
-	}
+	s_keys.reset([](unsigned vk) { InputVK(vk, false); });
 	return !s_hMyMouseHook && !s_hMyKeyboardHookLL;
 }
 

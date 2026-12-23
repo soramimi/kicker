@@ -41,4 +41,4 @@ win32:LIBS += user32.lib
 
 
 SOURCES += src/Shortcuts.cpp
-HEADERS += src/Shortcuts.h
+HEADERS += src/Shortcuts.h ../keyinput.h

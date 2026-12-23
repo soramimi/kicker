@@ -127,6 +127,7 @@ static void InputVK(DWORD vk, bool press)
 	in[0].ki.wScan = 0;
 	in[0].ki.dwFlags = 0;
 	in[0].ki.time = 0;
+	in[0].ki.dwExtraInfo = KICKER_INPUT_TAG;
 	if (!press) {
 		in[0].ki.dwFlags |= KEYEVENTF_KEYUP;
 	}
@@ -373,9 +374,9 @@ bool KickerLibrary::nativeEventFilter(const QByteArray &eventType, void *message
 	MSG *msg = (MSG *)message;
 	if (msg->message == WM_KICKER_INPUTKEY) {
 		if (msg->wParam == VK_RETURN) {
-			onShellExecute(msg);
+			if (!(msg->lParam & INPUTKEY_REPEAT)) onShellExecute(msg);
 		} else {
-			bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+			const bool shift = (msg->lParam & INPUTKEY_SHIFT) != 0;
 			WPARAM ch = translateKey(msg->wParam, shift);
 			if (ch) {
 				HWND hw = GetInputTargetWindow();
