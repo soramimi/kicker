@@ -10,6 +10,7 @@
 #include <QLabel>
 
 #include "main.h"
+#include "Shortcuts.h"
 
 namespace Ui {
 class MainWindow;
@@ -49,8 +50,7 @@ public:
 	}
 
 	QString shortcutItemsFilePath() const;
-	void saveShortcutDefines();
-	void loadShortcutDefines();
+	void saveShortcutDefines(const Shortcuts &updated);
 
 	bool findShortcutCommand(int vk, QString *command);
 

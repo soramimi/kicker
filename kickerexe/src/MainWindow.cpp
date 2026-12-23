@@ -1,11 +1,10 @@
+#include <QMessageBox>
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 #include "MySettings.h"
 #include "pathcat.h"
 #include "Options.h"
 
-#include <vector>
-#include <map>
 
 #include <QTableWidgetItem>
 #include <QCloseEvent>
@@ -13,18 +12,8 @@
 
 
 
-struct ShortcutItem {
-	char key;
-	QString name;
-	QString command;
-	ShortcutItem()
-		: key(0)
-	{
-	}
-};
-
 struct MainWindow::Private {
-	std::map<int, ShortcutItem> shortcut_items;
+	Shortcuts shortcut_items;
 	MyApplication *app;
 };
 
@@ -62,7 +51,13 @@ MainWindow::MainWindow(MyApplication *a)
 	}
 
 
-	loadShortcutDefines();
+	if (!loadShortcuts(shortcutItemsFilePath(), priv->shortcut_items)) {
+		ui->pushButton_browse->setEnabled(false);
+		ui->pushButton_clear->setEnabled(false);
+		QMessageBox::warning(this, tr("Shortcuts"),
+			tr("Cannot read %1. Editing is disabled to protect the file.").arg(shortcutItemsFilePath()));
+	}
+	updateShortcutList();
 }
 
 MainWindow::~MainWindow()
@@ -231,13 +226,12 @@ void MainWindow::on_pushButton_browse_clicked()
 	item.key = 'A' + row;
 	item.name = commandName(path);
 	item.command = path;
-	priv->shortcut_items['A' + row] = item;
+	Shortcuts updated = priv->shortcut_items;
+	updated[item.key] = item;
 
-	saveShortcutDefines();
-	updateShortcutList();
+	saveShortcutDefines(updated);
 }
 
-#include <QMessageBox>
 
 void MainWindow::on_pushButton_clear_clicked()
 {
@@ -261,114 +255,10 @@ void MainWindow::on_pushButton_clear_clicked()
 		return;
 	}
 
-	priv->shortcut_items.erase(it);
+	Shortcuts updated = priv->shortcut_items;
+	updated.erase(c);
 
-	saveShortcutDefines();
-	updateShortcutList();
-}
-
-#include <QXmlStreamWriter>
-
-bool saveShortcutDefines(QString const &path, std::vector<ShortcutItem> const *items)
-{
-	QFile file(path);
-	if (!file.open(QFile::WriteOnly)) {
-		return false;
-	}
-	QXmlStreamWriter writer(&file);
-	writer.setAutoFormatting(true);
-	writer.writeStartDocument();
-	writer.writeStartElement("items");
-	for (std::vector<ShortcutItem>::const_iterator it = items->begin(); it != items->end(); it++) {
-		ShortcutItem const &item = *it;
-		if (item.key != 0) {
-			writer.writeStartElement("item");
-			writer.writeAttribute("key", item.key == 0 ? QString("") : QString(QChar(item.key)));
-			writer.writeStartElement("name");
-			writer.writeCharacters(item.name);
-			writer.writeEndElement(); // name
-			writer.writeStartElement("command");
-			writer.writeCharacters(item.command);
-			writer.writeEndElement(); // command
-			writer.writeEndElement(); // item
-		}
-	}
-	writer.writeEndElement(); // items
-	file.close();
-	return true;
-}
-
-
-enum State {
-	STATE_UNKNOWN,
-	STATE_ITEMS,
-	STATE_ITEMS_ITEM,
-	STATE_ITEMS_ITEM_NAME,
-	STATE_ITEMS_ITEM_COMMAND,
-};
-
-bool loadShortcutDefines(QString const &path, std::vector<ShortcutItem> *out)
-{
-	out->clear();
-	QFile file(path);
-	if (!file.open(QFile::ReadOnly)) {
-		return false;
-	}
-
-	ShortcutItem item;
-
-	std::vector<State> state_stack;
-	QXmlStreamReader reader(&file);
-	reader.setNamespaceProcessing(false);
-	while (!reader.atEnd()) {
-		State state = STATE_UNKNOWN;
-		State laststate = STATE_UNKNOWN;
-		if (!state_stack.empty()) {
-			laststate = state_stack.back();
-		}
-		switch (reader.readNext()) {
-		case QXmlStreamReader::StartElement:
-			if (state_stack.empty()) {
-				if (reader.name().toString() == "items") {
-					state = STATE_ITEMS;
-				}
-			} else if (laststate == STATE_ITEMS) {
-				QXmlStreamAttributes atts = reader.attributes();
-				if (reader.name().toString() == "item") {
-					item = ShortcutItem();
-					QString key = atts.value("key").toString();
-					if (key.size() == 1 && key[0].isLetter()) {
-						item.key = key[0].toUpper().toLatin1();
-					}
-					state = STATE_ITEMS_ITEM;
-				}
-			} else if (laststate == STATE_ITEMS_ITEM) {
-				if (reader.name().toString() == "name") {
-					state = STATE_ITEMS_ITEM_NAME;
-				} else if (reader.name().toString() == "command") {
-					state = STATE_ITEMS_ITEM_COMMAND;
-				}
-			}
-			state_stack.push_back(state);
-			break;
-		case QXmlStreamReader::Characters:
-			if (laststate == STATE_ITEMS_ITEM_NAME) {
-				item.name += reader.text();
-			} else if (laststate == STATE_ITEMS_ITEM_COMMAND) {
-				item.command += reader.text();
-			}
-			break;
-		case QXmlStreamReader::EndElement:
-			if (laststate == STATE_ITEMS_ITEM) {
-				if (item.key != 0) {
-					out->push_back(item);
-				}
-			}
-			state_stack.pop_back();
-			break;
-		}
-	}
-	return true;
+	saveShortcutDefines(updated);
 }
 
 QString MainWindow::shortcutItemsFilePath() const
@@ -376,30 +266,16 @@ QString MainWindow::shortcutItemsFilePath() const
 	return pathcat(applicationDataDir(), QString("shortcuts.xml"));
 }
 
-void MainWindow::saveShortcutDefines()
+void MainWindow::saveShortcutDefines(const Shortcuts &updated)
 {
-	QString path = shortcutItemsFilePath();
-	std::vector<ShortcutItem> items;
-	for (std::map<int, ShortcutItem>::const_iterator it = priv->shortcut_items.begin(); it != priv->shortcut_items.end(); it++) {
-		items.push_back(it->second);
+	if (!saveShortcuts(shortcutItemsFilePath(), updated)) {
+		QMessageBox::warning(this, tr("Shortcuts"),
+			tr("Cannot save %1. Changes were discarded.").arg(shortcutItemsFilePath()));
+		return;
 	}
-	::saveShortcutDefines(path, &items);
-}
-
-void MainWindow::loadShortcutDefines()
-{
-	QString path = shortcutItemsFilePath();
-	std::vector<ShortcutItem> items;
-	::loadShortcutDefines(path, &items);
-	priv->shortcut_items.clear();
-	for (std::vector<ShortcutItem>::const_iterator it = items.begin(); it != items.end(); it++) {
-		priv->shortcut_items[it->key] = *it;
-	}
+	priv->shortcut_items = updated;
 	updateShortcutList();
 }
-
-
-
 
 void MainWindow::on_pushButton_clicked()
 {

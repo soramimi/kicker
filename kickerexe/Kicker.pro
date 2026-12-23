@@ -39,3 +39,6 @@ RESOURCES += \
 win32:RC_FILE = Kicker.rc
 win32:LIBS += user32.lib
 
+
+SOURCES += src/Shortcuts.cpp
+HEADERS += src/Shortcuts.h

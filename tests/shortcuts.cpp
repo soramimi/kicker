@@ -1,0 +1,38 @@
+#include "Shortcuts.h"
+#include <QFile>
+#include <QTemporaryDir>
+#include <cstdlib>
+
+#define CHECK(expr) do { if (!(expr)) return __LINE__; } while (false)
+
+int main()
+{
+	QTemporaryDir dir;
+	CHECK(dir.isValid());
+	const auto path = dir.filePath("shortcuts.xml");
+	Shortcuts items;
+	CHECK(loadShortcuts(path, items) && items.empty());
+	items['Z'] = {'Z', QStringLiteral("日本語 & Z"), "C:/Z.exe"};
+	CHECK(saveShortcuts(path, items));
+	Shortcuts loaded;
+	CHECK(loadShortcuts(path, loaded));
+	CHECK(loaded.size() == 1 && loaded.at('Z').name == items.at('Z').name);
+	CHECK(loaded.at('Z').command == items.at('Z').command);
+	CHECK(!saveShortcuts(dir.path(), items));
+	QFile original(path);
+	CHECK(original.setPermissions(QFile::ReadOwner));
+	CHECK(!saveShortcuts(path, Shortcuts{}));
+	CHECK(loadShortcuts(path, loaded) && loaded.size() == 1);
+	CHECK(original.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+	for (const QByteArray &xml : {QByteArray("<wrong/>"), QByteArray("<items/>oops"),
+			QByteArray("<items><item key='A'/><item key='B'>")}) {
+		QFile file(path);
+		CHECK(file.open(QIODevice::WriteOnly));
+		CHECK(file.write(xml) == xml.size());
+		file.close();
+		CHECK(!loadShortcuts(path, loaded));
+		CHECK(loaded.size() == 1 && loaded.at('Z').command == items.at('Z').command);
+		CHECK(file.open(QIODevice::ReadOnly) && file.readAll() == xml);
+	}
+	return EXIT_SUCCESS;
+}
