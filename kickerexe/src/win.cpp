@@ -150,12 +150,14 @@ bool KickerLibrary::GetRequest(int vk, Request *req)
 
 void forceActivate(QWidget *w)
 {
-	DWORD at = GetWindowThreadProcessId(GetForegroundWindow(), 0);
-	if (AttachThreadInput(GetCurrentThreadId(), at, TRUE)) {
-		w->show();
-		w->activateWindow();
-		AttachThreadInput(GetCurrentThreadId(), at, FALSE);
-	}
+	const DWORD current = GetCurrentThreadId();
+	const HWND foreground = GetForegroundWindow();
+	const DWORD target = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+	const bool attached = target && target != current && AttachThreadInput(current, target, TRUE);
+	if (w->isMinimized()) w->showNormal();
+	else w->show();
+	w->activateWindow();
+	if (attached) AttachThreadInput(current, target, FALSE);
 }
 
 void KickerLibrary::doShowMainWindow()
